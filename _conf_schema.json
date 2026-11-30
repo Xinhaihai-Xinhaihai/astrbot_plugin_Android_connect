@@ -99,5 +99,11 @@
     "description": "生成一次手机配对码",
     "default": false,
     "type": "bool"
+  },
+  "pairing_warning_acked": {
+    "hint": "公网 IPv4 明文 HTTP 风险确认。配对前需管理员私聊 /android_pair 确认公网HTTP风险 勾选此项；未确认时开启配对只打印警告并自动复位。",
+    "description": "已确认公网 HTTP 安全风险",
+    "default": false,
+    "type": "bool"
   }
 }

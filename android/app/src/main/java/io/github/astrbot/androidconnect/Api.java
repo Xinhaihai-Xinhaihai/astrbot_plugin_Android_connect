@@ -1,5 +1,6 @@
 package io.github.astrbot.androidconnect;
 
+import android.os.Build;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -69,7 +70,10 @@ final class Api {
         return pair(address, code, prefs.allowPublicHttp());
     }
     JSONObject pair(String address, String code, boolean allowPublicHttp) throws Exception {
-        return request(validateUrl(address, allowPublicHttp), "", "POST", "/pair", json("code", code));
+        String device = prefs.id("device");
+        String label = Build.MODEL;
+        return request(validateUrl(address, allowPublicHttp), "", "POST", "/pair",
+            json("code", code, "device", device, "label", label));
     }
     private JSONObject request(String base, String token, String method, String path, JSONObject body) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(base + "/api/v1" + path).openConnection();
@@ -77,6 +81,7 @@ final class Api {
         connection.setConnectTimeout(10000); connection.setReadTimeout(16000);
         connection.setRequestMethod(method); if (!token.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + token);
         connection.setRequestProperty("Accept", "application/json");
+        connection.setRequestProperty("X-Device-Id", prefs.id("device"));
         try {
             if (body != null) {
                 byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
@@ -103,7 +108,11 @@ final class Api {
             JSONObject result;
             try { result = new JSONObject(response); }
             catch (Exception e) { throw new Exception("服务器未返回插件数据（HTTP " + code + "），请检查地址或 Tunnel"); }
-            if (code < 200 || code >= 300) throw new Exception(result.optString("error", "连接失败 HTTP " + code));
+            if (code < 200 || code >= 300) {
+                if (code == 401 && prefs.paired())
+                    throw new Exception("连接密钥已被电脑端吊销或更换，请在设置中重新配对");
+                throw new Exception(result.optString("error", "连接失败 HTTP " + code));
+            }
             return result;
         } finally { connection.disconnect(); }
     }
