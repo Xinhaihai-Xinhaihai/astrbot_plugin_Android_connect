@@ -301,3 +301,7 @@ GitHub Actions 自动测试 Python、构建并签名 APK、运行 Android 35 模
 
 本项目原创插件、Android 客户端及文档采用 [MIT](LICENSE)。AstrBot、Cloudflare/cloudflared、Android SDK、FFmpeg、imageio-ffmpeg、OkHttp 及其他依赖分别适用其自身许可；MIT 不会改变这些项目的许可。本仓库不打包 AstrBot 核心源码。
 
+**设备级 scoped token**：连接密钥 now 支持设备独立吊销，配对成功的设备可在电脑端通过 /android_pair 接口或 web 界面吊销，吊销将同时中断该设备在途命令与任务。请妥善保管连接密钥，泄露时请立即更换并重新配对全部设备。
+
+**售后群号**：1108937527
+

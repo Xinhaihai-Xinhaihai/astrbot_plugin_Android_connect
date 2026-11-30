@@ -121,6 +121,11 @@ class PhoneBroker:
 
     async def disable(self, request):
         device = request.match_info["device"]
+        self.service.validate_id(device)
+        await self.disable_device(device)
+        return web.json_response({"stopped": True})
+
+    async def disable_device(self, device):
         state = self.devices.pop(device, None)
         if state and state.get("grant"):
             self.revoked_grants.add(state["grant"])
@@ -129,7 +134,6 @@ class PhoneBroker:
             [job for job in self.service.store.active() if job["phone"] and job["device"] == device],
             "手机控制已关闭",
         )
-        return web.json_response({"stopped": True})
 
     def stop_all(self):
         for state in self.devices.values():

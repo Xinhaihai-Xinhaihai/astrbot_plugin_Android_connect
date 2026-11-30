@@ -74,6 +74,8 @@ class BridgeService:
                 web.post("/api/v1/devices/{device}/poll", self.phone.poll),
                 web.post("/api/v1/devices/{device}/commands/{command_id}", self.phone.result),
                 web.post("/api/v1/devices/{device}/disable", self.phone.disable),
+                web.get("/api/v1/devices", self.device_tokens),
+                web.post("/api/v1/devices/{device}/revoke-token", self.revoke_device_token),
             ]
         )
 
@@ -94,6 +96,13 @@ class BridgeService:
             count, start = 0, now
         supplied = request.headers.get("Authorization", "")
         valid = hmac.compare_digest(supplied.encode(), ("Bearer " + self.token).encode())
+        device_id = request.headers.get("X-Device-Id", "")
+        if not valid and supplied.startswith("Bearer "):
+            bearer = supplied[len("Bearer "):]
+            if isinstance(device_id, str) and ID_RE.fullmatch(device_id):
+                valid = bool(self.store.verify_device_token(device_id, bearer))
+            if not valid and bearer == self.token:
+                valid = True
         if not valid:
             self.failures[peer] = (count + 1, start)
             self.failures.move_to_end(peer)
@@ -136,8 +145,12 @@ class BridgeService:
     async def pair(self, request):
         data = await self.body(request)
         code = data.get("code", "")
+        device = data.get("device", "")
+        label = data.get("label", "")
         if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code):
             return web.json_response({"error": "请输入 6 位配对码"}, status=400)
+        if not isinstance(device, str) or not ID_RE.fullmatch(device):
+            return web.json_response({"error": "设备 ID 格式不正确"}, status=400)
         if not self.pair_code or time.monotonic() >= self.pair_until:
             return web.json_response({"error": "请先在电脑端开启配对，配对码有效期 2 分钟"}, status=403)
         self.pair_attempts += 1
@@ -147,8 +160,9 @@ class BridgeService:
         if not hmac.compare_digest(code, self.pair_code):
             return web.json_response({"error": "配对码不正确"}, status=403)
         self.pair_code = ""
-        self.store.audit("paired")
-        return web.json_response({"token": self.token, "name": "AstrBot Connect", "version": VERSION})
+        token, _ = self.store.create_device_token(device, label if isinstance(label, str) else "")
+        self.store.audit("paired", device=device, label=label)
+        return web.json_response({"token": token, "name": "AstrBot Connect", "version": VERSION})
 
     def is_control_enabled(self):
         return (
@@ -181,6 +195,29 @@ class BridgeService:
             raise web.HTTPForbidden(reason="请先在电脑端 Android Connect 配置开启手机插件管理")
         if not self.panel:
             raise web.HTTPServiceUnavailable(reason="插件管理服务不可用")
+
+    async def device_tokens(self, request):
+        self.require_owner(request)
+        self.check_panel()
+        device = request.query.get("device", "")
+        if device and not ID_RE.fullmatch(device):
+            raise ValueError("设备 ID 格式不正确")
+        return web.json_response({"tokens": self.store.list_device_tokens(device or None)})
+
+    async def revoke_device_token(self, request):
+        self.require_owner(request)
+        self.check_panel()
+        device = request.match_info["device"]
+        self.validate_id(device)
+        self.store.revoke_device_token(device)
+        self.store.audit("device_token_revoked", device=device)
+        await self.phone.disable_device(device)
+        return web.json_response({"revoked": device})
+
+    def require_owner(self, request):
+        supplied = request.headers.get("Authorization", "")
+        if not hmac.compare_digest(supplied.encode(), ("Bearer " + self.token).encode()):
+            raise web.HTTPForbidden(reason="此操作需要主人密钥")
 
     async def panel_plugins(self, request):
         self.check_panel()

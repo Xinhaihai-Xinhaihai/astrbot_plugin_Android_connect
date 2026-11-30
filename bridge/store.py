@@ -1,6 +1,8 @@
 """Small, bounded SQLite store. Only accessed from the asyncio event-loop thread."""
 
+import hashlib
 import json
+import secrets
 import sqlite3
 import time
 from pathlib import Path
@@ -22,6 +24,11 @@ class Store:
             CREATE TABLE IF NOT EXISTS audit (
                 id INTEGER PRIMARY KEY, job_id TEXT, action TEXT NOT NULL,
                 detail TEXT NOT NULL, created REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS device_tokens (
+                device TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE,
+                label TEXT NOT NULL DEFAULT '', created REAL NOT NULL,
+                last_used REAL NOT NULL DEFAULT 0, revoked INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS job_runs (
                 job_id TEXT NOT NULL, number INTEGER NOT NULL, state TEXT NOT NULL,
@@ -108,6 +115,38 @@ class Store:
             "(SELECT number FROM job_runs WHERE job_id=? ORDER BY number DESC LIMIT 100)",
             (job_id, job_id),
         )
+        self.db.commit()
+
+    def create_device_token(self, device, label):
+        token = secrets.token_urlsafe(32)
+        hashed = hashlib.sha256(token.encode()).hexdigest()
+        now = time.time()
+        self.db.execute(
+            "INSERT OR REPLACE INTO device_tokens(device, token_hash, label, created, last_used, revoked) VALUES (?,?,?,?,?,0)",
+            (device, hashed, label, now, now),
+        )
+        self.db.commit()
+        return token, hashed
+
+    def verify_device_token(self, device, token):
+        hashed = hashlib.sha256(token.encode()).hexdigest()
+        row = self.db.execute(
+            "SELECT * FROM device_tokens WHERE device=? AND token_hash=? AND revoked=0", (device, hashed)
+        ).fetchone()
+        if row:
+            self.db.execute("UPDATE device_tokens SET last_used=? WHERE device=?", (time.time(), device))
+            self.db.commit()
+        return dict(row) if row else None
+
+    def list_device_tokens(self, device=None):
+        if device:
+            rows = self.db.execute("SELECT device,label,created,last_used,revoked FROM device_tokens WHERE device=? ORDER BY created DESC", (device,)).fetchall()
+        else:
+            rows = self.db.execute("SELECT device,label,created,last_used,revoked FROM device_tokens ORDER BY created DESC").fetchall()
+        return [dict(r) for r in rows]
+
+    def revoke_device_token(self, device):
+        self.db.execute("UPDATE device_tokens SET revoked=1 WHERE device=?", (device,))
         self.db.commit()
 
     def runs(self, job_id):
