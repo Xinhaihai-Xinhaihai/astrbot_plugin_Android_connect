@@ -27,6 +27,7 @@ final class Prefs {
         p.edit().putString("session",UUID.randomUUID().toString())
             .putString("session_started",Long.toString(System.currentTimeMillis())).commit();
     }
+    boolean paired() { return !get("token", "").isEmpty(); }
     String url() { return get("url", ""); }
     boolean allowPublicHttp() { return p.getBoolean("allow_public_http", false); }
     void allowPublicHttp(boolean value) { p.edit().putBoolean("allow_public_http", value).commit(); }
