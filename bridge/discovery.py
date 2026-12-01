@@ -1,5 +1,6 @@
 """LAN discovery via mDNS/DNS-SD, compatible with Android NsdManager."""
 
+import asyncio
 import ipaddress
 import socket
 
@@ -16,7 +17,12 @@ class Discovery:
 
     async def start(self, port):
         addresses = set()
-        for item in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+        hostname = socket.gethostname()
+        # 走事件循环的异步解析，避免启动时同步 DNS 阻塞事件循环
+        infos = await asyncio.get_running_loop().getaddrinfo(
+            hostname, None, family=socket.AF_INET
+        )
+        for item in infos:
             address = item[4][0]
             parsed = ipaddress.ip_address(address)
             if parsed.is_private and not parsed.is_loopback:
@@ -24,7 +30,7 @@ class Discovery:
         if not addresses:
             return
         self.zeroconf = AsyncZeroconf()
-        host = socket.gethostname().replace(".", "-")[:40]
+        host = hostname.replace(".", "-")[:40]
         self.info = ServiceInfo(
             "_astrbot-connect._tcp.local.",
             f"AstrBot-{host}._astrbot-connect._tcp.local.",

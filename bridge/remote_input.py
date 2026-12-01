@@ -3,11 +3,11 @@
 import asyncio
 import contextlib
 import json
-import logging
 import math
 import time
 
 from aiohttp import WSMsgType, web
+from astrbot.api import logger
 
 
 class RemoteInput:
@@ -166,7 +166,7 @@ class RemoteInput:
                     try:
                         await self._release()
                     except Exception:
-                        logging.getLogger(__name__).exception("Remote input release failed; retrying")
+                        logger.exception("Remote input release failed; retrying")
 
     async def close(self):
         for ws in list(self.streams.values()):

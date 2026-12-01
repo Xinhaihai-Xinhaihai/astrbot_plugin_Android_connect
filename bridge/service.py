@@ -2,7 +2,6 @@ import asyncio
 import contextlib
 import hmac
 import json
-import logging
 import re
 import secrets
 import time
@@ -10,12 +9,13 @@ from collections import OrderedDict
 from pathlib import Path
 
 from aiohttp import web
+from astrbot.api import logger
 
 from . import VERSION
 from .phone import PhoneBroker
 from .store import Store
 
-log = logging.getLogger(__name__)
+log = logger
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,80}$")
 
 
